@@ -1,0 +1,685 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Lire — French Lens</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=DM+Mono:wght@300;400&display=swap');
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  :root {
+    --ink: #1a1008;
+    --cream: #f5f0e8;
+    --aged: #e8dfc8;
+    --rust: #c4440a;
+    --gold: #b8860b;
+    --shadow: rgba(26,16,8,0.18);
+  }
+
+  body {
+    background: var(--ink);
+    font-family: 'DM Mono', monospace;
+    height: 100dvh;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    color: var(--cream);
+  }
+
+  /* ── HEADER ── */
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 20px 10px;
+    background: var(--ink);
+    border-bottom: 1px solid rgba(255,255,255,0.07);
+    z-index: 10;
+    flex-shrink: 0;
+  }
+
+  .logo {
+    font-family: 'Playfair Display', serif;
+    font-style: italic;
+    font-size: 22px;
+    color: var(--cream);
+    letter-spacing: 0.02em;
+  }
+  .logo span { color: var(--rust); }
+
+  .lang-badge {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 11px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: rgba(245,240,232,0.5);
+  }
+  .lang-badge .arrow { color: var(--rust); font-size: 14px; }
+
+  /* ── CAMERA AREA ── */
+  .camera-container {
+    position: relative;
+    flex: 1;
+    overflow: hidden;
+    background: #0d0a06;
+  }
+
+  #video {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+
+  #canvas { display: none; }
+
+  /* Viewfinder overlay */
+  .viewfinder {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+
+  .vf-corner {
+    position: absolute;
+    width: 28px;
+    height: 28px;
+    border-color: var(--rust);
+    border-style: solid;
+    opacity: 0.85;
+  }
+  .vf-corner.tl { top: 24px; left: 24px; border-width: 2px 0 0 2px; }
+  .vf-corner.tr { top: 24px; right: 24px; border-width: 2px 2px 0 0; }
+  .vf-corner.bl { bottom: 24px; left: 24px; border-width: 0 0 2px 2px; }
+  .vf-corner.br { bottom: 24px; right: 24px; border-width: 0 2px 2px 0; }
+
+  /* Scan line animation */
+  .scan-line {
+    position: absolute;
+    left: 24px; right: 24px;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--rust), transparent);
+    opacity: 0;
+    top: 24px;
+    transition: none;
+  }
+  .scan-line.scanning {
+    animation: scanDown 1.6s ease-in-out;
+  }
+  @keyframes scanDown {
+    0%   { top: 24px; opacity: 0; }
+    10%  { opacity: 0.9; }
+    90%  { opacity: 0.9; }
+    100% { top: calc(100% - 24px); opacity: 0; }
+  }
+
+  /* Status dot */
+  .status-dot {
+    position: absolute;
+    top: 16px; right: 16px;
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: #555;
+    transition: background 0.3s;
+  }
+  .status-dot.live { background: #4caf50; animation: pulse 2s infinite; }
+  .status-dot.thinking { background: var(--gold); animation: pulse 0.6s infinite; }
+  @keyframes pulse {
+    0%,100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.5; transform: scale(0.8); }
+  }
+
+  /* ── TRANSLATION DRAWER ── */
+  .drawer {
+    flex-shrink: 0;
+    background: var(--cream);
+    color: var(--ink);
+    border-radius: 18px 18px 0 0;
+    padding: 0 0 env(safe-area-inset-bottom, 16px);
+    transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+    box-shadow: 0 -8px 32px var(--shadow);
+    max-height: 52dvh;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .drawer-handle {
+    width: 36px; height: 4px;
+    background: rgba(26,16,8,0.2);
+    border-radius: 2px;
+    margin: 12px auto 0;
+    flex-shrink: 0;
+  }
+
+  .drawer-inner {
+    padding: 12px 20px 16px;
+    overflow-y: auto;
+    flex: 1;
+  }
+
+  .drawer-label {
+    font-size: 9px;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: rgba(26,16,8,0.4);
+    margin-bottom: 6px;
+  }
+
+  .source-text {
+    font-family: 'Playfair Display', serif;
+    font-style: italic;
+    font-size: 14px;
+    color: rgba(26,16,8,0.5);
+    margin-bottom: 14px;
+    line-height: 1.55;
+    border-left: 2px solid var(--rust);
+    padding-left: 10px;
+    min-height: 20px;
+  }
+
+  .translation-text {
+    font-family: 'Playfair Display', serif;
+    font-size: 18px;
+    line-height: 1.6;
+    color: var(--ink);
+    min-height: 48px;
+  }
+
+  .translation-text.empty {
+    color: rgba(26,16,8,0.25);
+    font-style: italic;
+    font-size: 15px;
+  }
+
+  /* Loading shimmer */
+  @keyframes shimmer {
+    0% { background-position: -300px 0; }
+    100% { background-position: 300px 0; }
+  }
+  .shimmer-line {
+    height: 16px;
+    border-radius: 4px;
+    background: linear-gradient(90deg, #e8dfc8 25%, #d4c9b0 50%, #e8dfc8 75%);
+    background-size: 600px 100%;
+    animation: shimmer 1.2s infinite;
+    margin-bottom: 10px;
+  }
+  .shimmer-line:last-child { width: 65%; }
+
+  /* ── BOTTOM CONTROLS ── */
+  .controls {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 28px 20px;
+    background: var(--ink);
+  }
+
+  .btn-capture {
+    width: 68px; height: 68px;
+    border-radius: 50%;
+    border: 3px solid var(--rust);
+    background: transparent;
+    color: var(--rust);
+    font-size: 26px;
+    cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    transition: all 0.18s;
+    -webkit-tap-highlight-color: transparent;
+    position: relative;
+  }
+  .btn-capture::after {
+    content: '';
+    position: absolute;
+    inset: 5px;
+    border-radius: 50%;
+    background: var(--rust);
+    opacity: 0;
+    transition: opacity 0.18s;
+  }
+  .btn-capture:active::after { opacity: 0.15; }
+  .btn-capture.loading {
+    animation: spin 1s linear infinite;
+    border-color: var(--gold);
+    color: var(--gold);
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .btn-secondary {
+    width: 42px; height: 42px;
+    border-radius: 50%;
+    background: rgba(255,255,255,0.07);
+    border: 1px solid rgba(255,255,255,0.12);
+    color: rgba(245,240,232,0.6);
+    font-size: 16px;
+    cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    -webkit-tap-highlight-color: transparent;
+    transition: background 0.15s;
+  }
+  .btn-secondary:active { background: rgba(255,255,255,0.14); }
+
+  .hint-text {
+    text-align: center;
+    font-size: 10px;
+    letter-spacing: 0.1em;
+    color: rgba(245,240,232,0.3);
+    text-transform: uppercase;
+    padding: 4px 0 2px;
+    flex-shrink: 0;
+    background: var(--ink);
+  }
+
+  /* ── PERMISSION SCREEN ── */
+  #permission-screen {
+    position: fixed;
+    inset: 0;
+    background: var(--ink);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 20px;
+    padding: 40px;
+    z-index: 100;
+    text-align: center;
+  }
+  #permission-screen .icon {
+    font-size: 56px;
+    animation: float 3s ease-in-out infinite;
+  }
+  @keyframes float {
+    0%,100% { transform: translateY(0); }
+    50% { transform: translateY(-8px); }
+  }
+  #permission-screen h2 {
+    font-family: 'Playfair Display', serif;
+    font-size: 26px;
+    color: var(--cream);
+  }
+  #permission-screen p {
+    color: rgba(245,240,232,0.5);
+    font-size: 13px;
+    line-height: 1.7;
+    max-width: 280px;
+  }
+  #permission-screen button {
+    margin-top: 8px;
+    padding: 14px 36px;
+    border-radius: 40px;
+    border: none;
+    background: var(--rust);
+    color: var(--cream);
+    font-family: 'DM Mono', monospace;
+    font-size: 13px;
+    letter-spacing: 0.08em;
+    cursor: pointer;
+    transition: opacity 0.15s;
+  }
+  #permission-screen button:active { opacity: 0.8; }
+
+  /* ── API KEY MODAL ── */
+  #api-modal {
+    position: fixed;
+    inset: 0;
+    background: rgba(26,16,8,0.85);
+    display: flex;
+    align-items: flex-end;
+    z-index: 200;
+    backdrop-filter: blur(4px);
+  }
+  .api-modal-inner {
+    background: var(--cream);
+    color: var(--ink);
+    width: 100%;
+    border-radius: 20px 20px 0 0;
+    padding: 24px 24px 40px;
+  }
+  .api-modal-inner h3 {
+    font-family: 'Playfair Display', serif;
+    font-size: 20px;
+    margin-bottom: 8px;
+  }
+  .api-modal-inner p {
+    font-size: 12px;
+    color: rgba(26,16,8,0.55);
+    line-height: 1.6;
+    margin-bottom: 18px;
+  }
+  .api-modal-inner input {
+    width: 100%;
+    padding: 13px 14px;
+    border: 1.5px solid rgba(26,16,8,0.2);
+    border-radius: 10px;
+    font-family: 'DM Mono', monospace;
+    font-size: 13px;
+    background: white;
+    outline: none;
+    margin-bottom: 14px;
+    color: var(--ink);
+  }
+  .api-modal-inner input:focus { border-color: var(--rust); }
+  .api-modal-inner button {
+    width: 100%;
+    padding: 14px;
+    background: var(--ink);
+    color: var(--cream);
+    border: none;
+    border-radius: 10px;
+    font-family: 'DM Mono', monospace;
+    font-size: 13px;
+    cursor: pointer;
+    letter-spacing: 0.06em;
+  }
+
+  /* ── ERROR TOAST ── */
+  .toast {
+    position: fixed;
+    top: 80px; left: 50%; transform: translateX(-50%);
+    background: #c0392b;
+    color: white;
+    padding: 10px 20px;
+    border-radius: 8px;
+    font-size: 12px;
+    z-index: 300;
+    opacity: 0;
+    transition: opacity 0.3s;
+    pointer-events: none;
+    white-space: nowrap;
+  }
+  .toast.show { opacity: 1; }
+
+  /* Auto mode indicator */
+  .auto-badge {
+    position: absolute;
+    top: 16px; left: 16px;
+    background: rgba(26,16,8,0.65);
+    border: 1px solid rgba(196,68,10,0.5);
+    color: var(--rust);
+    font-size: 9px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    padding: 4px 8px;
+    border-radius: 4px;
+    backdrop-filter: blur(4px);
+    display: none;
+  }
+  .auto-badge.active { display: block; }
+</style>
+</head>
+<body>
+
+<!-- Permission screen -->
+<div id="permission-screen">
+  <div class="icon">📚</div>
+  <h2>Lire</h2>
+  <p>Point your camera at French text to instantly see the English translation.</p>
+  <button onclick="startCamera()">Allow Camera Access</button>
+</div>
+
+<!-- API Key modal -->
+<div id="api-modal" style="display:none">
+  <div class="api-modal-inner">
+    <h3>Anthropic API Key</h3>
+    <p>Enter your Anthropic API key to enable AI-powered translation. Your key is stored only in this browser session.</p>
+    <input type="password" id="api-key-input" placeholder="sk-ant-..." autocomplete="off" />
+    <button onclick="saveApiKey()">Save & Continue</button>
+  </div>
+</div>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<!-- Main UI -->
+<header>
+  <div class="logo"><span>L</span>ire</div>
+  <div class="lang-badge">
+    <span>FR</span>
+    <span class="arrow">→</span>
+    <span>EN</span>
+  </div>
+</header>
+
+<div class="camera-container">
+  <video id="video" playsinline autoplay muted></video>
+  <canvas id="canvas"></canvas>
+
+  <div class="viewfinder">
+    <div class="vf-corner tl"></div>
+    <div class="vf-corner tr"></div>
+    <div class="vf-corner bl"></div>
+    <div class="vf-corner br"></div>
+    <div class="scan-line" id="scan-line"></div>
+    <div class="status-dot" id="status-dot"></div>
+    <div class="auto-badge" id="auto-badge">AUTO</div>
+  </div>
+</div>
+
+<div class="hint-text" id="hint-text">Tap to translate • or hold for auto</div>
+
+<div class="drawer" id="drawer">
+  <div class="drawer-handle"></div>
+  <div class="drawer-inner" id="drawer-inner">
+    <div class="drawer-label">French detected</div>
+    <div class="source-text" id="source-text"></div>
+    <div class="drawer-label">English translation</div>
+    <div class="translation-text empty" id="translation-text">Point camera at French text, then tap 📷</div>
+  </div>
+</div>
+
+<div class="controls">
+  <button class="btn-secondary" id="btn-auto" title="Toggle auto mode" onclick="toggleAuto()">⏱</button>
+  <button class="btn-capture" id="btn-capture" onclick="captureAndTranslate()">📷</button>
+  <button class="btn-secondary" onclick="showApiModal()" title="Settings">⚙</button>
+</div>
+
+<script>
+  let apiKey = sessionStorage.getItem('anthropic_key') || '';
+  let stream = null;
+  let autoMode = false;
+  let autoTimer = null;
+  let isTranslating = false;
+
+  const video = document.getElementById('video');
+  const canvas = document.getElementById('canvas');
+  const btnCapture = document.getElementById('btn-capture');
+  const statusDot = document.getElementById('status-dot');
+  const scanLine = document.getElementById('scan-line');
+  const translationText = document.getElementById('translation-text');
+  const sourceText = document.getElementById('source-text');
+  const autoBadge = document.getElementById('auto-badge');
+  const hintText = document.getElementById('hint-text');
+
+  async function startCamera() {
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } },
+        audio: false
+      });
+      video.srcObject = stream;
+      document.getElementById('permission-screen').style.display = 'none';
+      statusDot.classList.add('live');
+
+      if (!apiKey) showApiModal();
+    } catch (e) {
+      showToast('Camera access denied');
+    }
+  }
+
+  function showApiModal() {
+    document.getElementById('api-modal').style.display = 'flex';
+    document.getElementById('api-key-input').value = apiKey;
+    setTimeout(() => document.getElementById('api-key-input').focus(), 300);
+  }
+
+  function saveApiKey() {
+    const val = document.getElementById('api-key-input').value.trim();
+    if (!val.startsWith('sk-ant-')) { showToast('Key should start with sk-ant-'); return; }
+    apiKey = val;
+    sessionStorage.setItem('anthropic_key', apiKey);
+    document.getElementById('api-modal').style.display = 'none';
+  }
+
+  function captureFrame() {
+    const w = video.videoWidth || 640;
+    const h = video.videoHeight || 480;
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(video, 0, 0, w, h);
+    return canvas.toDataURL('image/jpeg', 0.75).split(',')[1];
+  }
+
+  async function captureAndTranslate() {
+    if (isTranslating || !stream) return;
+    if (!apiKey) { showApiModal(); return; }
+
+    isTranslating = true;
+    btnCapture.classList.add('loading');
+    statusDot.className = 'status-dot thinking';
+    btnCapture.textContent = '⟳';
+
+    // Scan line effect
+    scanLine.classList.remove('scanning');
+    void scanLine.offsetWidth;
+    scanLine.classList.add('scanning');
+
+    // Shimmer in drawer
+    document.getElementById('drawer-inner').innerHTML = `
+      <div class="drawer-label">Reading…</div>
+      <div class="shimmer-line"></div>
+      <div class="shimmer-line" style="width:80%"></div>
+      <div class="drawer-label" style="margin-top:14px">Translating…</div>
+      <div class="shimmer-line"></div>
+      <div class="shimmer-line"></div>
+      <div class="shimmer-line"></div>
+    `;
+
+    const imageData = captureFrame();
+
+    try {
+      const response = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-api-key': apiKey,
+          'anthropic-version': '2023-06-01',
+          'anthropic-dangerous-direct-browser-access': 'true'
+        },
+        body: JSON.stringify({
+          model: 'claude-sonnet-4-20250514',
+          max_tokens: 1000,
+          messages: [{
+            role: 'user',
+            content: [
+              {
+                type: 'image',
+                source: { type: 'base64', media_type: 'image/jpeg', data: imageData }
+              },
+              {
+                type: 'text',
+                text: `Look at this image. Find any French text visible (from a book, sign, page, etc).
+                
+Reply ONLY with a JSON object (no markdown, no extra text):
+{
+  "hasFrench": true/false,
+  "frenchText": "the original French text you found (or empty string)",
+  "englishTranslation": "the English translation (or empty string)",
+  "context": "brief note about what this text is from, e.g. 'novel excerpt', 'menu item', 'street sign' (or empty)"
+}
+
+If no French text is visible, set hasFrench to false and leave the other fields empty.`
+              }
+            ]
+          }]
+        })
+      });
+
+      if (!response.ok) {
+        const err = await response.json();
+        throw new Error(err.error?.message || 'API error');
+      }
+
+      const data = await response.json();
+      const raw = data.content[0]?.text || '{}';
+      let result;
+      try {
+        result = JSON.parse(raw.replace(/```json|```/g, '').trim());
+      } catch {
+        result = { hasFrench: false };
+      }
+
+      renderResult(result);
+
+    } catch (e) {
+      showToast(e.message.slice(0, 60));
+      renderResult({ hasFrench: false, error: true });
+    }
+
+    isTranslating = false;
+    btnCapture.classList.remove('loading');
+    btnCapture.textContent = '📷';
+    statusDot.className = 'status-dot live';
+  }
+
+  function renderResult(result) {
+    const inner = document.getElementById('drawer-inner');
+
+    if (!result.hasFrench) {
+      inner.innerHTML = `
+        <div class="drawer-label">No French text detected</div>
+        <div class="source-text" style="border-color: rgba(26,16,8,0.2)"></div>
+        <div class="translation-text empty">Point at a French book or sign and tap 📷</div>
+      `;
+      return;
+    }
+
+    const contextBit = result.context ? `<div class="drawer-label" style="margin-top:12px">${result.context}</div>` : '';
+
+    inner.innerHTML = `
+      <div class="drawer-label">French text</div>
+      <div class="source-text" id="source-text">${escHtml(result.frenchText)}</div>
+      <div class="drawer-label">English</div>
+      <div class="translation-text" id="translation-text">${escHtml(result.englishTranslation)}</div>
+      ${contextBit}
+    `;
+  }
+
+  function toggleAuto() {
+    autoMode = !autoMode;
+    autoBadge.classList.toggle('active', autoMode);
+    document.getElementById('btn-auto').style.color = autoMode ? 'var(--rust)' : '';
+    hintText.textContent = autoMode ? 'Auto-translating every 5 sec' : 'Tap to translate • or hold for auto';
+
+    if (autoMode) {
+      autoTimer = setInterval(captureAndTranslate, 5000);
+    } else {
+      clearInterval(autoTimer);
+    }
+  }
+
+  function escHtml(str) {
+    if (!str) return '';
+    return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+
+  function showToast(msg) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    setTimeout(() => t.classList.remove('show'), 3000);
+  }
+
+  // Allow Enter to save API key
+  document.getElementById('api-key-input').addEventListener('keydown', e => {
+    if (e.key === 'Enter') saveApiKey();
+  });
+</script>
+</body>
+</html>
